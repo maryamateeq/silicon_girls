@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#211311">
+  <title>Bol Ke Likho</title>
+  <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,400&family=Manrope:wght@400;600;700&family=Source+Sans+3:wght@400;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+</head>
+<body>
+  <header>
+    <h1>Bol Ke Likho</h1>
+    <span id="net">...</span>
+  </header>
+  <main>
+    <p id="msg" role="status"></p>
+
+    <section id="home" class="tab">
+      <div class="hero">
+        <span class="muted">Logon se lena hai</span>
+        <strong><i>Rs</i> <span id="outstanding">-</span></strong>
+        <div class="bar"><span id="progress"></span></div>
+        <div class="chips">
+          <span><span id="received">-</span> wapas mil chuke</span>
+          <span><span id="count">-</span> customers</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 id="recentTitle">Aaj ka hisaab</h2>
+        <ul id="recent" class="rows"></ul>
+        <button type="button" id="more" class="link" hidden>Sab dekhein</button>
+      </div>
+      <div class="speak">
+        <button type="button" id="mic" class="mic" aria-label="Bolein">
+          <span><svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+        </button>
+        <p id="micHint" class="muted">Dabayein aur bolein</p>
+        <div class="pillbar">
+          <textarea id="command" rows="1" aria-label="Jumla likhein" placeholder="ya yahan likhein"></textarea>
+          <button type="button" id="process">Samjhein</button>
+        </div>
+      </div>
+      <form id="confirm" hidden></form>
+
+      <div class="panel">
+        <h2>Sawal poochein</h2>
+        <div class="pillbar">
+          <input id="question" aria-label="Sawal" placeholder="Ahmed ka kitna baqaya hai?">
+          <button type="button" id="ask">Poochein</button>
+        </div>
+        <p id="answer"></p>
+      </div>
+      <div class="panel">
+        <h2>Offline (abhi sync nahi hua)</h2>
+        <ul id="pending" class="rows"></ul>
+        <button type="button" id="sync" class="secondary">Sync karein</button>
+      </div>
+    </section>
+
+    <section id="customers" class="tab" hidden>
+      <h2 class="title">Customers</h2>
+      <details class="add">
+        <summary>Naya add karein</summary>
+        <form id="addCustomer" class="panel">
+          <input name="name" aria-label="Naam" placeholder="Naam" required>
+          <input name="phoneNumber" aria-label="Phone" placeholder="03001234567" inputmode="tel">
+          <label class="check"><input type="checkbox" name="smsConsent"> Customer SMS par razi hai</label>
+          <button>Add karein</button>
+        </form>
+      </details>
+      <input id="search" aria-label="Talash karein" placeholder="Naam se talash karein">
+      <div id="details" class="panel" hidden></div>
+      <ul id="customerList"></ul>
+    </section>
+
+    <section id="promises" class="tab" hidden>
+      <h2 class="title">Waade</h2>
+      <ul id="promiseList"></ul>
+    </section>
+
+    <section id="reminders" class="tab" hidden>
+      <h2 class="title">Reminders</h2>
+      <p class="demo">DEMO MODE: koi asal SMS nahi bheja jata.</p>
+      <ul id="reminderList"></ul>
+      <form id="settings" class="panel">
+        <label class="check"><input type="checkbox" name="automatic_enabled"> Automatic mode</label>
+        <label>Wade ke kitne din baad<input name="reminder_days"></label>
+        <label>Maximum reminders<input name="max_reminders" type="number" min="1" max="10"></label>
+        <label>Quiet hours shuru<input name="quiet_hours_start" type="time"></label>
+        <label>Quiet hours khatam<input name="quiet_hours_end" type="time"></label>
+        <button>Save</button>
+      </form>
+    </section>
+  </main>
+  <nav>
+    <button type="button" data-tab="home" class="active">Ghar</button>
+    <button type="button" data-tab="customers">Customers</button>
+    <button type="button" data-tab="promises">Waade</button>
+    <button type="button" data-tab="reminders">Reminders</button>
+  </nav>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

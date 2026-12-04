@@ -1,0 +1,12 @@
+{
+  "name": "Bol Ke Likho",
+  "short_name": "BolKeLikho",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#211311",
+  "theme_color": "#211311",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
