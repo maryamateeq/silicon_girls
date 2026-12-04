@@ -5,7 +5,7 @@ const { query } = require('./db');
 const ledger = require('./services/ledger');
 const reminders = require('./services/reminders');
 const assistant = require('./services/assistant');
-const { parseCommand, pkDate } = require('./services/parser');
+const { parseCommand, followUp, pkDate } = require('./services/parser');
 const { askGemini } = require('./services/gemini');
 
 const app = express();
@@ -39,6 +39,9 @@ app.get('/api/summary', route(async () => {
 
 app.post('/api/transactions/parse', route(async (req) => {
   const text = String((req.body || {}).text || '').slice(0, 300);
+  const previous = String((req.body || {}).previous || '').slice(0, 300);
+  const combined = previous && followUp(previous, text);
+  if (combined) return combined;
   const result = parseCommand(text);
   if (result.status === 'READY_FOR_CONFIRMATION') return result;
   // Gemini may rephrase an unclear sentence; the strict parser still has to accept it
