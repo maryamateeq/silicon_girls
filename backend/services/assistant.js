@@ -71,3 +71,16 @@ async function answer(question) {
 }
 
 module.exports = { answer, detectIntent };
+
+async function answerWithMemory(question, lastCustomerId) {
+  let q = String(question || '').toLowerCase();
+  const customers = await ledger.listCustomers();
+  const words = ` ${q.replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  let found = customers.filter((c) => words.includes(` ${c.normalized_name} `));
+  if (!found.length && /\b(us|uska|uski|unka|unki|un|his|her)\b/.test(q)) {
+    found = customers.filter((c) => c.id === Number(lastCustomerId));
+    if (found.length) q = `${found[0].normalized_name} ${q}`;
+  }
+  return { answer: await answer(q), customerId: found.length === 1 ? found[0].id : null };
+}
+module.exports.answerWithMemory = answerWithMemory;

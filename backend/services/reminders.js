@@ -1,3 +1,5 @@
+const { askGemini } = require('./gemini');
+
 const { query } = require('../db');
 const ledger = require('./ledger');
 const rules = require('./rules');
@@ -33,6 +35,15 @@ async function preview(customerId, promiseId = null, event = null) {
     [promise] = await query('SELECT * FROM payment_promises WHERE id=? AND customer_id=?', [Number(promiseId), customer.id]);
     if (!promise || ['CANCELLED', 'FULFILLED'].includes(promise.status)) throw ledger.fail('Wada active nahi hai.');
   }
+
+  let message = rules.reminderMessage(customer.name, balance, promise);
+  if (!event) {
+    const ai = await askGemini('Write a short polite Roman Urdu payment reminder. Keep names, amounts and dates exactly, add no facts. ' +
+      `Return JSON {"message": string}. Text: ${JSON.stringify(message)}`);
+    if (ai && typeof ai.message === 'string' && ai.message.length <= 300 && ai.message.includes(customer.name) &&
+        ai.message.includes(rules.rupees(balance)) && rules.onlyKnownNumbers(ai.message, message)) message = ai.message;
+  }
+
   const result = await query(
     "INSERT INTO reminder_logs (customer_id, promise_id, scheduled_event, message, status, scheduled_at) VALUES (?,?,?,?,'PENDING_APPROVAL',NOW())",
     [customer.id, promise ? promise.id : null, event, rules.reminderMessage(customer.name, balance, promise)]);
@@ -60,7 +71,7 @@ async function approve(id, editedMessage) {
 
   // Balance may have changed since the preview
   let message = String(editedMessage || r.message).trim().slice(0, 500);
-  if (!editedMessage) {
+  if (!editedMessage && !r.message.includes(rules.rupees(balance))) {
     const [p] = r.promise_id ? await query('SELECT * FROM payment_promises WHERE id=?', [r.promise_id]) : [];
     message = rules.reminderMessage(customer.name, balance, p);
   }

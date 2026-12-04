@@ -8,6 +8,8 @@ const assistant = require('./services/assistant');
 const { parseCommand, followUp, pkDate } = require('./services/parser');
 const { askGemini } = require('./services/gemini');
 
+const { getInsights } = require('./services/insights');
+
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
@@ -72,8 +74,9 @@ app.post('/api/sync/transactions', route(async (req) => {
   return { results };
 }));
 
-app.post('/api/assistant/query', route(async (req) => ({ answer: await assistant.answer((req.body || {}).question) })));
+app.get('/api/insights', route(() => getInsights()));
 
+app.post('/api/assistant/query', route((req) => assistant.answerWithMemory((req.body || {}).question, (req.body || {}).lastCustomerId)));
 app.get('/api/promises', route(async () => {
   await reminders.markMissed();
   return query(`SELECT p.*, c.name AS customer_name FROM payment_promises p

@@ -28,4 +28,11 @@ function promiseStatus(promised, fulfilled) {
   return fulfilled > 0 ? 'PARTIALLY_FULFILLED' : 'PENDING';
 }
 
+function onlyKnownNumbers(text, facts) {
+  const nums = (s) => String(s).replace(/(\d),(?=\d)/g, '$1').match(/\d+(\.\d+)?/g) || [];
+  const known = new Set(nums(facts));
+  return nums(text).every((n) => known.has(n));
+}
+module.exports.onlyKnownNumbers = onlyKnownNumbers;
+
 module.exports = { rupees, inQuietHours, dueEvent, reminderMessage, promiseStatus };
