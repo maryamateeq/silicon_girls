@@ -51,4 +51,17 @@ function parseCommand(input, now = new Date()) {
   };
 }
 
-module.exports = { parseCommand, pkDate };
+function followUp(previous, reply, now = new Date()) {
+  const r = String(reply).trim().toLowerCase();
+  const prev = String(previous).trim().replace(/(\d),(?=\d)/g, '$1');
+  const name = findName(prev);
+  const amount = (prev.match(/\d+(\.\d+)?/) || [])[0];
+  let sentence = null;
+  if (name && amount && /^(udhaa?r|credit|udhaa?r par)$/.test(r)) sentence = `${name} ne ${amount} rupay udhaar liye`;
+  else if (name && amount && /^(payment|wapas|payment mili)$/.test(r)) sentence = `${name} ne ${amount} rupay wapas kiye`;
+  else if (name && amount && /^(aaj|kal|parson)$/.test(r) && PROMISE.test(prev.toLowerCase())) sentence = `${name} ${r} ${amount} rupay dega`;
+  if (!sentence) return null;
+  return { ...parseCommand(sentence, now), originalText: `${previous} / ${reply}` };
+}
+
+module.exports = { parseCommand, followUp, pkDate };
