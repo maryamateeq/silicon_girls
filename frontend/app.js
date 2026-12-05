@@ -1,5 +1,5 @@
 const $ = (s) => document.querySelector(s);
-const rupees = (n) => 'PKR ' + Number(n).toLocaleString('en-PK');
+const rupees = (n) => 'Rs ' + Number(n).toLocaleString('en-PK');
 let customers = [];
 let promises = [];
 let unclear = ''; // sentence waiting for a follow-up answer
@@ -11,11 +11,17 @@ function el(tag, props = {}, ...children) {
   node.append(...children);
   return node;
 }
-const say = (text) => { $('#msg').textContent = text; if (text) $('#msg').scrollIntoView({ block: 'nearest' }); };
+let msgTimer;
+const say = (text) => {
+  $('#msg').textContent = text;
+  clearTimeout(msgTimer);
+  if (text) msgTimer = setTimeout(() => { $('#msg').textContent = ''; }, 6000);
+};
 const button = (text, onclick, className = '') =>
   el('button', { type: 'button', textContent: text, className, onclick: () => Promise.resolve(onclick()).catch((e) => say(e.message)) });
 
 async function api(url, method = 'GET', body) {
+  if (window.demoApi) return window.demoApi(url, method, body); // opened without a server
   let res;
   try {
     res = await fetch('/api' + url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -83,9 +89,11 @@ async function refresh() {
     customers = list;
     promises = pr;
     localStorage.setItem('cache', JSON.stringify({ customers, promises, tx }));
-    $('#net').textContent = '🟢 Online';
-    $('#outstanding').textContent = rupees(summary.outstanding);
+    setNet(true);
+    $('#outstanding').textContent = Number(summary.outstanding).toLocaleString('en-PK');
     $('#received').textContent = rupees(summary.received);
+    const total = Number(summary.received) + Number(summary.outstanding);
+    $('#progress').style.width = (total > 0 ? Math.min(100, Math.max(0, summary.received / total * 100)) : 0) + '%';
     $('#count').textContent = summary.customers;
     showRecent(tx);
     showReminders(rem);
@@ -95,7 +103,7 @@ async function refresh() {
     for (const k of ['quiet_hours_start', 'quiet_hours_end']) form[k].value = settings[k].slice(0, 5);
   } catch (e) {
     if (!e.offline) return say(e.message);
-    $('#net').textContent = '🔴 Offline';
+    setNet(false);
     const cache = JSON.parse(localStorage.getItem('cache') || '{}');
     customers = cache.customers || [];
     promises = cache.promises || [];
@@ -105,24 +113,66 @@ async function refresh() {
   showPromises();
 }
 
-const txLine = (t) => el('li', {},
-  `${t.customer_name}: ${rupees(t.amount)} ${t.type === 'CREDIT_GIVEN' ? 'udhaar' : 'wapas mile'} · ${t.created_at}`);
-const showRecent = (tx) => $('#recent').replaceChildren(...tx.slice(0, 10).map(txLine));
+const setNet = (online) => {
+  $('#net').textContent = window.demoApi ? 'Preview' : online ? 'Online' : 'Offline';
+  $('#net').classList.toggle('off', !online);
+};
+
+// Avatar, name and a second line, then the amount
+const entry = (name, sub, amount, tone) => [
+  el('span', { className: 'avatar', textContent: name.charAt(0).toUpperCase(), ariaHidden: 'true' }),
+  el('span', { className: 'who' }, el('strong', { className: 'name', textContent: name }), el('small', { textContent: sub })),
+  el('span', { className: 'money ' + tone, textContent: amount }),
+];
+
+const isToday = (value) => new Date(value).toDateString() === new Date().toDateString();
+const when = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return isToday(value)
+    ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
+const txLine = (t) => {
+  const credit = t.type === 'CREDIT_GIVEN';
+  return el('li', { className: 'entry' }, ...entry(t.customer_name,
+    `${credit ? 'Udhaar' : 'Wapas mile'}, ${when(t.created_at)}`,
+    `${credit ? '+' : '−'} ${Number(t.amount).toLocaleString('en-PK')}`, credit ? 'credit' : 'paid'));
+};
+
+let recentTx = [];
+let showAll = false;
+function showRecent(tx = recentTx) {
+  recentTx = tx;
+  const shown = tx.slice(0, showAll ? 10 : 3);
+  // Only call it "today" when every row shown really is from today
+  $('#recentTitle').textContent = shown.every((t) => isToday(t.created_at)) ? 'Aaj ka hisaab' : 'Haliya len den';
+  $('#recent').replaceChildren(...shown.map(txLine));
+  $('#more').hidden = tx.length <= 3;
+  $('#more').textContent = showAll ? 'Kam dikhayein' : 'Sab dekhein';
+}
+$('#more').onclick = () => { showAll = !showAll; showRecent(); };
 
 function showCustomers() {
   const term = $('#search').value.toLowerCase();
-  $('#customerList').replaceChildren(...customers.filter((c) => c.normalized_name.includes(term)).map((c) =>
-    el('li', {}, el('strong', { textContent: c.name }), ` ${c.phone_number || '(phone nahi)'} · Baqaya ${rupees(c.balance)} `,
-      el('br'),
-      button('Tafseel', () => showDetails(c)),
-      button('SMS reminder', () => makeReminder(c.id), 'secondary'))));
+  $('#customerList').replaceChildren(...customers.filter((c) => c.normalized_name.includes(term)).map((c, i) => {
+    const owes = Number(c.balance) !== 0;
+    const parts = entry(c.name, c.phone_number || 'Phone nahi',
+      owes ? Number(c.balance).toLocaleString('en-PK') : 'Hisaab saaf', owes ? 'credit' : 'saaf');
+    return el('li', {}, el('details', { open: i === 0 },
+      el('summary', { className: 'entry' }, ...parts),
+      el('div', { className: 'actions' },
+        button('SMS reminder', () => makeReminder(c.id)),
+        button('Tafseel', () => showDetails(c), 'secondary'))));
+  }));
 }
 
 async function showDetails(c) {
   const tx = await api(`/customers/${c.id}/transactions`);
   const box = $('#details');
   box.hidden = false;
-  box.replaceChildren(el('h2', { textContent: `${c.name} · ${rupees(c.balance)}` }), el('ul', {}, ...tx.map(txLine)));
+  box.replaceChildren(el('h2', { textContent: `${c.name}: ${rupees(c.balance)}` }), el('ul', { className: 'rows' }, ...tx.map(txLine)),
+    button('Band karein', () => { box.hidden = true; }, 'secondary'));
   box.scrollIntoView();
 }
 
@@ -173,7 +223,7 @@ function showConfirm(p) {
 
   const who = el('select', { required: true });
   who.append(el('option', { value: '', textContent: '-- Customer chunein --' }),
-    ...customers.map((c) => el('option', { value: c.id, textContent: `${c.name} (${c.phone_number || 'phone nahi'}) ${rupees(c.balance)}` })),
+    ...customers.map((c) => el('option', { value: c.id, textContent: same.length > 1 && c.normalized_name === p.customerName.toLowerCase() ? `${c.name} (${c.phone_number || rupees(c.balance)})` : c.name })),
     ...(isPromise ? [] : [el('option', { value: 'new', textContent: `+ Naya customer: ${p.customerName}` })]));
   if (same.length === 1) who.value = same[0].id;
   else if (!same.length && !isPromise) who.value = 'new';
@@ -194,19 +244,68 @@ function showConfirm(p) {
   who.onchange = type.onchange = fillLinks;
   fillLinks();
 
-  const close = () => { form.hidden = true; form.replaceChildren(); };
-  form.replaceChildren(
-    el('h2', { textContent: isPromise ? 'Wada confirm karein (payment nahi)' : 'Len den confirm karein' }),
-    el('p', { textContent: `"${p.originalText}"` }),
-    el('label', {}, 'Customer', who),
-    el('label', {}, 'Raqam (PKR)', amount),
-    isPromise ? el('label', {}, 'Tareekh', date) : el('label', {}, 'Qisam', type),
-    linkLabel,
-    el('button', { textContent: 'Confirm' }),
-    button('Edit jumla', () => { close(); $('#command').focus(); }, 'secondary'),
+  
+const close = () => {
+  form.hidden = true;
+  form.replaceChildren();
+};
+
+const row = (text, control, className = '') =>
+  el('label', { className: 'line ' + className },
+    el('span', { textContent: text }),
+    control
+  );
+
+const phone = el('input', {
+  type: 'tel',
+  placeholder: '03XXXXXXXXX',
+  autocomplete: 'tel'
+});
+
+const smsConsent = el('input', {
+  type: 'checkbox'
+});
+
+const newCustomerFields = el('div', {},
+  row('Phone (optional)', phone),
+  el('label', { className: 'line' },
+    smsConsent,
+    el('span', { textContent: 'SMS reminders ki ijazat hai' })
+  )
+);
+
+const updateNewCustomerFields = () => {
+  newCustomerFields.hidden = who.value !== 'new';
+};
+
+who.addEventListener('change', () => {
+  fillLinks();
+  updateNewCustomerFields();
+});
+
+type.addEventListener('change', fillLinks);
+
+linkLabel.className = 'line';
+updateNewCustomerFields();
+
+  const pair = el('div', { className: 'pair' },
+    button('Badlein', () => { close(); $('#command').focus(); }, 'secondary'),
     button('Cancel', () => { close(); $('#command').value = ''; }, 'secondary'));
+  form.replaceChildren(
+    el('div', { className: 'said' }, el('span', { textContent: 'Aap ne kaha' }), el('p', { textContent: `“${p.originalText}”` })),
+    el('div', { className: 'slip' },
+      el('h2', { textContent: isPromise ? 'Wada confirm karein (payment nahi)' : 'Kya yeh sahi hai?' }),
+      el('label', { className: 'amount' }, 'Rs', amount),
+      el('div', { className: 'box' },
+  row('Customer', who),
+  newCustomerFields,
+  isPromise ? row('Tareekh', date) : row('Qisam', type, 'kind'),
+  linkLabel),
+      el('button', { textContent: 'Haan, likh dein' }),
+      pair));
+  amount.setAttribute('aria-label', 'Raqam');
   form.hidden = false;
-  form.scrollIntoView();
+  form.scrollTop = 0;
 
   let busy = false;
   form.onsubmit = async (event) => {
@@ -216,7 +315,11 @@ function showConfirm(p) {
     try {
       let customerId = who.value;
       if (customerId === 'new') {
-        customerId = (await api('/customers', 'POST', { name: p.customerName })).id;
+       customerId = (await api('/customers', 'POST', {
+  name: p.customerName,
+  phoneNumber: phone.value.trim(),
+  smsConsent: smsConsent.checked
+})).id;
         who.append(el('option', { value: customerId, textContent: p.customerName }));
         who.value = customerId;
       }
@@ -257,24 +360,37 @@ function offlineParse(text) {
     type: /^wapas/i.test(m[3]) ? 'PAYMENT_RECEIVED' : 'CREDIT_GIVEN' };
 }
 
-async function processCommand() {
-  const text = $('#command').value.trim();
+async function processCommand(textOverride) {
+  const text = (textOverride ?? $('#command').value).trim();
   if (!text) return;
+
+  $('#command').value = text;
   say('');
   $('#confirm').hidden = true;
+
   let result;
+
   try {
-    result = await api('/transactions/parse', 'POST', { text, previous: unclear });
+    result = await api('/transactions/parse', 'POST', {
+      text,
+      previous: unclear
+    });
   } catch (e) {
     if (!e.offline) return say(e.message);
+
     result = offlineParse(text);
-    if (!result) return say('Offline: likhein "Ali ne 500 rupay udhaar liye" ya "Ali ne 500 rupay wapas kiye".');
+
+    if (!result) {
+      return say('Offline: likhein "Ali ne 500 rupay udhaar liye" ya "Ali ne 500 rupay wapas kiye".');
+    }
   }
+
   if (result.status === 'NEEDS_CLARIFICATION') {
     unclear = text;
     $('#command').value = '';
-    return say(`"${text}": ${result.question} Jawab neeche likhein (udhaar / payment / kal) ya poora jumla dobara likhein.`);
+    return say(`"${text}": ${result.question} Jawab likhein.`);
   }
+
   unclear = '';
   showConfirm(result);
 }
@@ -290,7 +406,7 @@ const run = (fn) => async (event) => {
   event?.preventDefault?.();
   try { await fn(event); } catch (e) { say(e.message); }
 };
-$('#process').onclick = run(processCommand);
+$('#process').onclick = run(() => processCommand());
 $('#insightsBtn').onclick = run(async () => {
   const { facts, advice } = await api('/insights');
   $('#insights').replaceChildren(...facts.map((f) => el('li', { textContent: f })),
@@ -298,12 +414,30 @@ $('#insightsBtn').onclick = run(async () => {
 });
 $('#sync').onclick = run(sync);
 $('#search').oninput = showCustomers;
-$('#ask').onclick = run(async () => {
-  const { answer, customerId } = await api('/assistant/query', 'POST', { question: $('#question').value, lastCustomerId });
+async function processQuestion(questionOverride) {
+  const question = (questionOverride ?? $('#question').value).trim();
+
+  if (!question) return say('Pehle sawal bolein ya likhein.');
+
+  $('#question').value = question;
+  say('Sawal ka jawab dhoond rahe hain...');
+
+  const { answer, customerId } = await api('/assistant/query', 'POST', {
+    question,
+    lastCustomerId
+  });
+
   lastCustomerId = customerId || lastCustomerId;
   $('#answer').textContent = answer;
-  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(answer));
-});
+  say('');
+
+  if (window.speechSynthesis) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(answer));
+  }
+}
+
+$('#ask').onclick = run(processQuestion);
 $('#addCustomer').onsubmit = run(async () => {
   const f = $('#addCustomer');
   const body = { name: f.elements.name.value, phoneNumber: f.elements.phoneNumber.value, smsConsent: f.elements.smsConsent.checked };
@@ -327,21 +461,74 @@ $('#settings').onsubmit = run(async () => {
 });
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function detectIntent(text) {
+  const value = text.toLowerCase().trim();
+
+  const questionWords = [
+    'what', 'who', 'when', 'where', 'why', 'which',
+    'how', 'show me', 'tell me', 'list',
+    'kitna', 'kitne', 'kitni', 'kis', 'kaun',
+    'kon', 'kab', 'kahan', 'kyun', 'kya',
+    'batao', 'dikhao', 'baqi', 'baqaya'
+  ];
+
+  if (value.includes('?') || questionWords.some(word =>
+    new RegExp(`\\b${word}\\b`, 'i').test(value)
+  )) {
+    return 'question';
+  }
+
+  return 'command';
+}
+
 if (!Recognition) {
   $('#mic').disabled = true;
-  $('#mic').textContent = 'Voice nahi chalti, type karein';
+  $('#micHint').textContent = 'Voice nahi chalti, type karein';
 } else {
   const rec = new Recognition();
-  rec.lang = 'ur-PK'; // Urdu script needs Gemini to be understood
-  rec.onresult = (e) => { $('#command').value = e.results[0][0].transcript; say('Jumla check karein, phir "Samjhein" dabayein.'); };
-  rec.onerror = (e) => say('Voice error: ' + e.error + '. Type kar lein.');
-  rec.onend = () => $('#mic').classList.remove('listening');
+
+  rec.onresult = async (e) => {
+    const transcript = e.results[0][0].transcript.trim();
+
+    if (!transcript) return;
+
+    $('#micHint').textContent = 'Aap ne kaha: ' + transcript;
+
+    const intent = detectIntent(transcript);
+
+    try {
+      if (intent === 'question') {
+        await run(() => processQuestion(transcript))();
+      } else {
+        await processCommand(transcript);
+      }
+    } catch (error) {
+      say(error.message || 'Kuch masla hua. Dobara koshish karein.');
+    }
+  };
+
+  rec.onerror = (e) => {
+    say('Voice error: ' + e.error + '. Type kar lein.');
+  };
+
+  rec.onend = () => {
+    $('#mic').classList.remove('listening');
+  };
+
   $('#mic').onclick = () => {
-    try { rec.start(); $('#mic').classList.add('listening'); } catch { rec.stop(); }
+    try {
+      rec.lang = $('#voiceLang').value;
+      rec.start();
+      $('#mic').classList.add('listening');
+      $('#micHint').textContent = 'Sun rahe hain...';
+    } catch {
+      say('Microphone dobara dabayein.');
+    }
   };
 }
 
 window.addEventListener('online', run(async () => { await refresh(); await sync(); }));
-window.addEventListener('offline', () => { $('#net').textContent = '🔴 Offline'; });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+window.addEventListener('offline', () => setNet(false));
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
 run(async () => { await refresh(); await showPending(); await sync(); })();
