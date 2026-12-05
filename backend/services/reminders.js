@@ -46,7 +46,7 @@ async function preview(customerId, promiseId = null, event = null) {
 
   const result = await query(
     "INSERT INTO reminder_logs (customer_id, promise_id, scheduled_event, message, status, scheduled_at) VALUES (?,?,?,?,'PENDING_APPROVAL',NOW())",
-    [customer.id, promise ? promise.id : null, event, rules.reminderMessage(customer.name, balance, promise)]);
+    [customer.id, promise ? promise.id : null, event, message]);
   return (await query('SELECT * FROM reminder_logs WHERE id=?', [result.insertId]))[0];
 }
 

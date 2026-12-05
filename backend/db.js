@@ -7,9 +7,7 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'bol_ke_likho',
   decimalNumbers: true,
   dateStrings: true,
-  decimalNumbers: true,
-  dateStrings: true,
-  allowPublicKeyRetrieval: true,   // add this line
+  allowPublicKeyRetrieval: true,   // local MySQL only
 });
 
 const query = async (sql, params = [], conn = pool) => (await conn.execute(sql, params))[0];

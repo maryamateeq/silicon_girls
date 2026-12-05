@@ -33,6 +33,4 @@ function onlyKnownNumbers(text, facts) {
   const known = new Set(nums(facts));
   return nums(text).every((n) => known.has(n));
 }
-module.exports.onlyKnownNumbers = onlyKnownNumbers;
-
-module.exports = { rupees, inQuietHours, dueEvent, reminderMessage, promiseStatus };
+module.exports = { onlyKnownNumbers, rupees, inQuietHours, dueEvent, reminderMessage, promiseStatus };

@@ -36,3 +36,14 @@ test('reminder schedule and promise status', () => {
   assert.strictEqual(rules.promiseStatus(2000, 500), 'PARTIALLY_FULFILLED');
   assert.strictEqual(rules.promiseStatus(2000, 2000), 'FULFILLED');
 });
+
+test('follow-up answer completes an unclear sentence', () => {
+  const { followUp } = require('../services/parser');
+  const r = followUp('Ahmed ne 500 rupay ka samaan khareeda', 'udhaar', now);
+  assert.deepStrictEqual([r.customerName, r.amount, r.type], ['Ahmed', 500, 'CREDIT_GIVEN']);
+});
+
+test('AI text with invented numbers is rejected', () => {
+  assert.ok(rules.onlyKnownNumbers('Baqaya PKR 5,000 hai', 'PKR 5000'));
+  assert.ok(!rules.onlyKnownNumbers('Baqaya PKR 6,000 hai', 'PKR 5,000'));
+});
